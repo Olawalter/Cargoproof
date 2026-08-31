@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --grid: rgba(11, 63, 109, 0.06);
+}
+
+html, body { background: #f5f8fc; color: #101c30; }
+
+body {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.card { @apply bg-white border border-surface-edge rounded-lg shadow-sm; }
+.card-header { @apply px-5 py-4 border-b border-surface-edge; }
+.card-body { @apply p-5; }
+.btn-primary { @apply inline-flex items-center gap-2 px-4 py-2 bg-sky-600 text-white rounded-md hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium; }
+.btn-accent { @apply inline-flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-md hover:bg-accent-dark disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium; }
+.btn-ghost { @apply inline-flex items-center gap-2 px-4 py-2 bg-white border border-surface-edge text-navy-800 rounded-md hover:bg-surface-muted text-sm font-medium; }
+.chip { @apply inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border; }
+.field-label { @apply text-xs font-medium text-navy-600 uppercase tracking-wider; }
+.field-value { @apply font-mono text-sm text-navy-900; }
+.input { @apply w-full px-3 py-2 border border-surface-edge rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-400; }
+.textarea { @apply w-full px-3 py-2 border border-surface-edge rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-400 min-h-[100px]; }
+.link { @apply text-sky-700 hover:text-sky-900 underline underline-offset-4; }
