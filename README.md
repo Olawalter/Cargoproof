@@ -64,6 +64,35 @@ Boundaries the code enforces:
 
 ---
 
+## Deductible integrity — Steward fix
+
+The stored `claim.deductible_atto` (set at claim creation, immutable) is
+the only deductible that may influence money movement. The panel-returned
+deductible is stored for transparency but never used for settlement math.
+Two independent guards enforce this:
+
+1. **`adjudicate()` refuses adjudications that echo a different
+   `deductible` (or `claim_amount`) than the stored claim.** The claim
+   rolls back to `SUBMITTED`, no adjudication is stored, escrow is
+   untouched. Fails closed with a clear `[EXPECTED] deductible mismatch`
+   error.
+2. **`_compute_settlement` reads `claim.deductible_atto` and
+   `claim.claim_amount_atto` directly** — never the adjudication's
+   copies — and cross-checks `supported == claim_amount * bps / 10_000`
+   against the stored claim, not the panel's own echoed amount.
+
+Six regression tests in `tests/direct/test_deductible_integrity.py`
+prove the invariant (A/B/C/D/E/F): matching deductible succeeds with
+settlement derived from the stored value; lower and higher model
+deductibles both fail closed; only the matching deductible passes when
+tried against the same stored claim; `claim_amount` cannot be spoofed
+either; and payout can never exceed `claim_amount − stored_deductible`.
+Mutation-checked (disable the guard, tests B/C/D fail with "call
+succeeded"; restore, all 80 pass).
+
+The adjudication page renders both values side-by-side with an
+inline ✓/✗ verdict on whether the panel matched the stored claim.
+
 ## Proven live on StudioNet
 
 The full lifecycle has been driven end-to-end against a real deployment
@@ -73,8 +102,9 @@ consensus on — no shortcuts, no mocking on chain.
 
 **Deployment**
 
-- Contract: [`0x402ad2C37Ac296f7b059406eD8E500C29748b09D`](https://genlayer-explorer.vercel.app/address/0x402ad2C37Ac296f7b059406eD8E500C29748b09D)
-- Deploy tx: `0xdcac0e312ede6cc490c66334cdb757724e43fa1dcfc8a66c6577b533f4ae2959`
+- Contract (v0.4, deductible-integrity fix): [`0xbaeB5144f315f2F90f31bA564D443E47b2440F31`](https://genlayer-explorer.vercel.app/address/0xbaeB5144f315f2F90f31bA564D443E47b2440F31)
+- Deploy tx: `0x49d27a2c53bad18cef7004f61d1bbf6853209bf75cfb3368f338b159df70012b`
+- Previous (v0.3, no deductible guard): `0x402ad2C37Ac296f7b059406eD8E500C29748b09D` — kept for the lifecycle proofs below; the frontend targets v0.4.
 - Runner: `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6`
 - `genvm-lint check` and `genlayer schema <addr>` both pass; the deployed
   schema matches the source in [`contracts/CargoProof.py`](contracts/CargoProof.py).

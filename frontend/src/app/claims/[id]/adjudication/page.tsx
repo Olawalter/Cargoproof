@@ -91,7 +91,27 @@ export default function AdjudicationPage() {
               <M label="Payout basis" value={`${a.settlement.payout_basis_bps / 100}%`} />
               <M label="Claimed" value={formatGen(a.loss.claimed_amount)} />
               <M label="Supported" value={formatGen(a.loss.supported_amount)} />
-              <M label="Deductible" value={formatGen(a.deductible.amount)} />
+              <M label="Deductible (panel echo)" value={formatGen(a.deductible.amount)} />
+            </div>
+
+            {/* Deductible integrity — the money-facing invariant. */}
+            <div className="border border-emerald-200 bg-emerald-50 rounded p-3 text-xs text-emerald-900">
+              <div className="font-semibold mb-1">Deductible integrity</div>
+              <div>
+                Settlement always subtracts the <b>stored claim deductible</b>
+                (<span className="font-mono">{formatGen(claim.deductible)}</span>), not the
+                panel-returned value shown above. The contract refuses any
+                adjudication whose echoed deductible or claim amount differs
+                from the stored claim — the model cannot shift either
+                party's amount by a single atto.
+                {(BigInt(String(a.deductible.amount)) === BigInt(String(claim.deductible))) ? (
+                  <span className="ml-1 text-emerald-800">✓ Panel matches stored claim.</span>
+                ) : (
+                  <span className="ml-1 text-red-800 font-semibold">
+                    ✗ Mismatch present — this adjudication would have been refused.
+                  </span>
+                )}
+              </div>
             </div>
             <div className="grid md:grid-cols-3 gap-6">
               <M label="Committed" value={String(a.evidence.committed_count)} />

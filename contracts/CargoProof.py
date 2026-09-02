@@ -978,6 +978,31 @@ class CargoProof(gl.Contract):
         norm = result["normalized"]
         raw = result["raw"]
 
+        # ── AUTHORITATIVE-CLAIM GUARD ────────────────────────────────────────
+        # The model MUST echo `claim_amount` and `deductible` verbatim from
+        # the stored claim. If it disagrees, refuse the adjudication before
+        # it ever reaches settlement. The stored claim is the only source of
+        # truth for money; the model returns an opinion about supported loss
+        # and payout basis, nothing more. See Steward fix on deductible
+        # integrity - a model-returned deductible must not be able to shift
+        # either party's balance by even one atto.
+        stored_claim_amount = int(c.claim_amount_atto)
+        stored_deductible = int(c.deductible_atto)
+        model_claimed = int(norm["claimed"])
+        model_deductible = int(norm["deductible"])
+        if model_claimed != stored_claim_amount:
+            self._set_state(c, prior_state)
+            raise gl.vm.UserError(
+                f"{ERROR_EXPECTED} claim_amount mismatch: adjudication returned "
+                f"{model_claimed}, stored claim has {stored_claim_amount}"
+            )
+        if model_deductible != stored_deductible:
+            self._set_state(c, prior_state)
+            raise gl.vm.UserError(
+                f"{ERROR_EXPECTED} deductible mismatch: adjudication returned "
+                f"{model_deductible}, stored claim has {stored_deductible}"
+            )
+
         # allocate a fresh id
         next_id = int(self.adjudication_counter[claim_id]) + 1
         self.adjudication_counter[claim_id] = u256(next_id)
@@ -1148,21 +1173,46 @@ class CargoProof(gl.Contract):
         Cross-check: supported must equal (claimed * bps / 10_000) to within
         one atto - the panel is not allowed to disagree with itself.
         """
+        # AUTHORITATIVE SOURCES for money math:
+        #   - claim.claim_amount_atto  (stored at creation, immutable)
+        #   - claim.deductible_atto    (stored at creation, immutable)
+        #   - escrow_available         (deposits - releases)
+        # The adjudication contributes only `supported_loss` and `payout_bps`
+        # (the meaning). The stored claim contributes ALL monetary anchors
+        # (the money). Steward fix: the model-returned deductible must not
+        # be able to shift either party's balance by even one atto.
         supported = int(a.supported_loss_atto)
-        claimed = int(a.claimed_loss_atto)
         bps = int(a.payout_basis_bps)
-        ded = int(a.deductible_atto)
+        stored_claim_amount = int(c.claim_amount_atto)
+        stored_deductible = int(c.deductible_atto)
         escrow = int(c.escrow_deposited_atto) - int(c.escrow_released_atto)
 
-        expected = (claimed * bps) // BPS_DENOM
-        # allow a 1-atto rounding tolerance around the panel-supplied number
+        # Belt-and-suspenders: adjudicate() already refuses a stored
+        # adjudication whose echoed claim_amount or deductible diverges from
+        # the stored claim. If one ever slipped past, refuse settlement here
+        # rather than paying a wrong amount.
+        if int(a.deductible_atto) != stored_deductible:
+            raise gl.vm.UserError(
+                f"{ERROR_EXPECTED} stored adjudication deductible {int(a.deductible_atto)} "
+                f"differs from stored claim deductible {stored_deductible}"
+            )
+        if int(a.claimed_loss_atto) != stored_claim_amount:
+            raise gl.vm.UserError(
+                f"{ERROR_EXPECTED} stored adjudication claim_amount {int(a.claimed_loss_atto)} "
+                f"differs from stored claim claim_amount {stored_claim_amount}"
+            )
+
+        # Cross-check the panel against the STORED claim, not its own echo.
+        # One-atto rounding tolerance because integer bps math can lose the
+        # last unit.
+        expected = (stored_claim_amount * bps) // BPS_DENOM
         if abs(supported - expected) > 1:
             raise gl.vm.UserError(
                 f"{ERROR_EXPECTED} panel arithmetic inconsistent: supported={supported} "
-                f"claimed={claimed} bps={bps} → expected≈{expected}"
+                f"claim_amount={stored_claim_amount} bps={bps} → expected~={expected}"
             )
 
-        payable = supported - ded
+        payable = supported - stored_deductible
         if payable < 0:
             payable = 0
         claimant_amount = payable
